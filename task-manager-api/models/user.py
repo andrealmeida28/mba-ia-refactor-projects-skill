@@ -1,6 +1,15 @@
-from database import db
-from datetime import datetime
 import hashlib
+import hmac
+
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from database import db
+from utils.constants import ROLE_ADMIN, ROLE_USER
+from utils.helpers import utcnow
+
+# Formato antigo (MD5 hex, sem salt). Só é aceito na verificação, para migrar no próximo login.
+LEGACY_MD5_HEX_LENGTH = 32
+
 
 class User(db.Model):
     __tablename__ = 'users'
@@ -9,30 +18,37 @@ class User(db.Model):
     name = db.Column(db.String(100), nullable=False)
     email = db.Column(db.String(150), unique=True, nullable=False)
     password = db.Column(db.String(255), nullable=False)
-    role = db.Column(db.String(50), default='user')
+    role = db.Column(db.String(50), default=ROLE_USER)
     active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     def to_dict(self):
+        """Representação pública: o hash da senha nunca sai da aplicação."""
         return {
             'id': self.id,
             'name': self.name,
             'email': self.email,
-            'password': self.password,
             'role': self.role,
             'active': self.active,
-            'created_at': str(self.created_at)
+            'created_at': str(self.created_at),
         }
 
-    def set_password(self, pwd):
+    def set_password(self, raw_password):
+        self.password = generate_password_hash(raw_password)
 
-        self.password = hashlib.md5(pwd.encode()).hexdigest()
+    def has_legacy_password_hash(self):
+        stored = self.password or ''
+        return len(stored) == LEGACY_MD5_HEX_LENGTH and '$' not in stored
 
-    def check_password(self, pwd):
-        return self.password == hashlib.md5(pwd.encode()).hexdigest()
+    def check_password(self, raw_password):
+        """Verifica a senha; hashes legados válidos são refeitos (o chamador persiste)."""
+        if self.has_legacy_password_hash():
+            legacy_digest = hashlib.md5(raw_password.encode()).hexdigest()
+            if not hmac.compare_digest(self.password, legacy_digest):
+                return False
+            self.set_password(raw_password)
+            return True
+        return check_password_hash(self.password, raw_password)
 
     def is_admin(self):
-        if self.role == 'admin':
-            return True
-        else:
-            return False
+        return self.role == ROLE_ADMIN

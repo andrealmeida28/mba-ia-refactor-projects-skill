@@ -1,4 +1,5 @@
 @baseUrl = http://localhost:3000
+@adminToken = change-me
 
 ### Checkout - sucesso
 POST {{baseUrl}}/api/checkout
@@ -19,13 +20,15 @@ Content-Type: application/json
 {
   "usr": "João",
   "eml": "joao@teste.com",
-  "pwd": "123",
+  "pwd": "senhaforte123",
   "c_id": 1,
   "card": "5111222233334444"
 }
 
 ### Relatório financeiro administrativo
 GET {{baseUrl}}/api/admin/financial-report
+Authorization: Bearer {{adminToken}}
 
 ### Deletar usuário
 DELETE {{baseUrl}}/api/users/1
+Authorization: Bearer {{adminToken}}
